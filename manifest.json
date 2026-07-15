@@ -1,0 +1,19 @@
+{
+  "name": "Track Record Reports",
+  "short_name": "Track Record",
+  "description": "Customer-wise top repeated jobs and late despatch reports for AIA / GP.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef3f7",
+  "theme_color": "#0e7d72",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

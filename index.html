@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track Record Reports</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="favicon.svg">
+<meta name="theme-color" content="#0e7d72">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Track Record">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+  :root{
+    --bg:#eef3f7; --panel:#ffffff; --panel2:#eef6f5; --line:#d7e3ec;
+    --ink:#1c2b3a; --ink-dim:#5c7286;
+    --teal:#14ab9b; --teal-dk:#0e7d72; --amber:#f5b84f; --amber-dk:#c97f12;
+    --red:#ef6a5c; --red-dk:#b23f33; --blue:#4f8ff0;
+    --stripe:#f4f9f8; --radius:8px;
+    --font-body:'Inter',-apple-system,'Segoe UI',sans-serif;
+    --font-mono:'JetBrains Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;}
+  header{padding:16px 30px;border-bottom:2px solid var(--teal);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,#ffffff,#eef6f5);}
+  header h1{font-size:19px;margin:0;letter-spacing:.2px;font-weight:800;color:var(--ink);}
+  header h1 span{color:var(--teal-dk);}
+  .company-badge{background:var(--teal-dk);border:1px solid var(--teal);border-radius:20px;padding:5px 16px;font-size:12px;color:#eafffb;font-weight:700;letter-spacing:.6px;}
+  .wrap{max-width:1360px;margin:0 auto;padding:26px 30px 90px;}
+
+  /* --- Screen: choose company --- */
+  #screen-company{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:70vh;gap:28px;}
+  #screen-company p{color:var(--ink-dim);margin:0;font-size:15px;}
+  .company-choice{display:flex;gap:20px;}
+  .company-btn{background:var(--panel);border:2px solid var(--line);color:var(--ink);padding:28px 50px;border-radius:var(--radius);font-size:21px;font-weight:800;cursor:pointer;letter-spacing:1px;transition:.15s;}
+  .company-btn:nth-child(1):hover{border-color:var(--teal);background:var(--teal-dk);color:#fff;}
+  .company-btn:nth-child(2):hover{border-color:var(--amber);background:var(--amber-dk);color:#fff;}
+  .company-btn:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(20,60,80,.15);}
+
+  /* --- Screen: upload --- */
+  #screen-upload{display:none;flex-direction:column;align-items:center;justify-content:center;min-height:60vh;gap:18px;}
+  .drop{border:2px dashed var(--line);border-radius:var(--radius);padding:54px 74px;text-align:center;cursor:pointer;color:var(--ink-dim);transition:.15s;background:var(--panel);}
+  .drop:hover{border-color:var(--teal);color:var(--ink);background:var(--panel2);}
+  .drop b{color:var(--teal);}
+  .back-link{color:var(--ink-dim);cursor:pointer;font-size:12px;text-decoration:underline;}
+  .file-hint{font-size:12px;color:var(--ink-dim);max-width:440px;text-align:center;}
+  #file-input{display:none;}
+
+  /* --- Screen: app --- */
+  #screen-app{display:none;}
+  .tabs{display:flex;gap:6px;border-bottom:2px solid var(--line);margin-bottom:22px;}
+  .tab-btn{background:none;border:none;color:var(--ink-dim);padding:12px 20px;font-size:14.5px;cursor:pointer;border-bottom:3px solid transparent;font-weight:700;border-radius:6px 6px 0 0;}
+  .tab-btn:hover{color:var(--ink);background:var(--panel);}
+  .tab-btn.active{color:var(--teal-dk);border-bottom-color:var(--teal);background:var(--panel);}
+  .tab-panel{display:none;}
+  .tab-panel.active{display:block;}
+
+  .controls{display:flex;flex-wrap:wrap;gap:16px;align-items:end;margin-bottom:22px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 20px;}
+  .ctl{display:flex;flex-direction:column;gap:6px;}
+  .ctl label{font-size:11px;color:var(--ink-dim);text-transform:uppercase;letter-spacing:.6px;font-weight:700;}
+  select,input[type=number],input[type=text]{background:var(--panel2);border:1px solid var(--line);color:var(--ink);padding:8px 11px;border-radius:5px;font-size:13px;font-family:var(--font-body);}
+  select:focus,input:focus{outline:2px solid var(--teal);border-color:var(--teal);}
+  input[type=number]{width:75px;}
+  .stat{color:var(--ink-dim);font-size:12.5px;margin-left:auto;align-self:center;font-weight:600;}
+  .export-btn{margin-left:auto;background:var(--teal);border:none;color:#062521;font-weight:800;padding:10px 18px;border-radius:6px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;letter-spacing:.2px;transition:.15s;}
+  .export-btn:hover{background:#28c4b0;transform:translateY(-1px);}
+  .export-btn:active{transform:translateY(0);}
+  .controls-row{display:flex;width:100%;align-items:end;gap:16px;flex-wrap:wrap;}
+
+  .customer-block{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:16px;overflow:hidden;box-shadow:0 2px 10px rgba(20,60,80,.08);}
+  .customer-head{padding:13px 20px;background:linear-gradient(90deg,var(--panel2),var(--panel));display:flex;justify-content:space-between;align-items:center;cursor:pointer;border-bottom:1px solid var(--line);}
+  .customer-head h3{margin:0;font-size:14.5px;font-weight:700;color:var(--ink);}
+  .customer-head h3::before{content:"▸ ";color:var(--teal-dk);}
+  .customer-head .meta{font-size:11.5px;color:var(--ink-dim);font-weight:600;background:var(--bg);padding:3px 10px;border-radius:10px;border:1px solid var(--line);}
+  .customer-body{padding:0;}
+  .customer-body.collapsed{display:none;}
+
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:9px 14px;text-align:left;border:1px solid var(--line);white-space:nowrap;}
+  th{color:#eafffb;font-weight:700;text-transform:uppercase;font-size:10.5px;letter-spacing:.5px;background:var(--teal-dk);position:sticky;top:0;}
+  tbody tr:nth-child(even) td{background:var(--stripe);}
+  tr:hover td{background:rgba(20,171,155,0.10) !important;}
+  td{font-family:var(--font-mono);}
+  td.job-name{font-family:var(--font-body);}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;}
+  .job-name{white-space:normal;max-width:340px;font-family:var(--font-body);}
+  .new-tag{background:var(--amber);color:#241c05;padding:3px 10px;border-radius:10px;font-size:10.5px;font-weight:800;font-family:var(--font-body);}
+  .dash{color:var(--ink-dim);}
+  .late-badge{background:var(--red);color:#fff;padding:3px 10px;border-radius:10px;font-size:10.5px;font-weight:800;font-family:var(--font-body);}
+
+  .table-scroll{overflow-x:auto;}
+  .empty-msg{padding:44px;text-align:center;color:var(--ink-dim);}
+  #err{color:var(--red);font-size:13px;margin-top:10px;}
+  .footer-actions{display:flex;justify-content:flex-end;margin-top:12px;}
+  .small-btn{background:var(--panel2);border:1px solid var(--line);color:var(--ink-dim);padding:7px 14px;border-radius:5px;font-size:12px;cursor:pointer;font-weight:600;}
+  .small-btn:hover{color:var(--ink);border-color:var(--teal);}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Track Record <span>Reports</span></h1>
+  <div id="company-badge-holder"></div>
+</header>
+
+<div class="wrap">
+
+  <!-- Screen 1: pick company -->
+  <div id="screen-company">
+    <p>Select company to continue</p>
+    <div class="company-choice">
+      <button class="company-btn" data-company="AIA">AIA</button>
+      <button class="company-btn" data-company="GP">GP</button>
+    </div>
+  </div>
+
+  <!-- Screen 2: upload -->
+  <div id="screen-upload">
+    <div class="drop" id="drop-zone">
+      <div><b>Click to upload</b> or drag track record file here</div>
+      <div style="margin-top:6px;font-size:12px;">.xlsx / .xls — headers start from row 2</div>
+    </div>
+    <input type="file" id="file-input" accept=".xlsx,.xls">
+    <div class="file-hint" id="upload-status"></div>
+    <div id="err"></div>
+    <span class="back-link" id="back-to-company">&larr; change company</span>
+  </div>
+
+  <!-- Screen 3: main app -->
+  <div id="screen-app">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab1">Top Repeated Jobs</button>
+      <button class="tab-btn" data-tab="tab2">Late Despatch</button>
+    </div>
+
+    <!-- TAB 1 -->
+    <div class="tab-panel active" id="tab1">
+      <div class="controls">
+        <div class="controls-row">
+          <div class="ctl">
+            <label>Financial Year</label>
+            <select id="fy-select"></select>
+          </div>
+          <div class="ctl">
+            <label>Top N per customer</label>
+            <input type="number" id="topn-input" value="10" min="1" max="100">
+          </div>
+          <div class="ctl">
+            <label>Search customer</label>
+            <input type="text" id="customer-search" placeholder="type customer name...">
+          </div>
+          <div class="stat" id="tab1-stat"></div>
+          <button class="export-btn" id="export-tab1-btn">⬇ Export to Excel</button>
+        </div>
+      </div>
+      <div id="tab1-content"></div>
+    </div>
+
+    <!-- TAB 2 -->
+    <div class="tab-panel" id="tab2">
+      <div class="controls">
+        <div class="controls-row">
+          <div class="ctl">
+            <label>Search customer</label>
+            <input type="text" id="customer-search-2" placeholder="type customer name...">
+          </div>
+          <div class="stat" id="tab2-stat"></div>
+          <button class="export-btn" id="export-tab2-btn">⬇ Export to Excel</button>
+        </div>
+      </div>
+      <div id="tab2-content"></div>
+    </div>
+
+    <div class="footer-actions">
+      <span class="small-btn" id="reupload-btn">Upload different file</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let COMPANY = null;
+let ROWS = [];           // parsed data rows (array of objects keyed by header name)
+let FY_LIST = [];        // chronological list of {label, isPresent, startDate, endDate}
+let TODAY = new Date();
+
+const HEADERS_NEEDED = ['DocId','DocDate','ClientCodeNo','JobName','ClientName','JobQty','LastDespatch_Date'];
+
+// ---------- Screen navigation ----------
+document.querySelectorAll('.company-btn').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    COMPANY = b.dataset.company;
+    document.getElementById('company-badge-holder').innerHTML = '<span class="company-badge">'+COMPANY+'</span>';
+    document.getElementById('screen-company').style.display='none';
+    document.getElementById('screen-upload').style.display='flex';
+  });
+});
+document.getElementById('back-to-company').addEventListener('click', ()=>{
+  document.getElementById('screen-upload').style.display='none';
+  document.getElementById('screen-company').style.display='flex';
+  document.getElementById('company-badge-holder').innerHTML='';
+  COMPANY=null;
+});
+document.getElementById('reupload-btn').addEventListener('click', ()=>{
+  ROWS=[]; FY_LIST=[];
+  document.getElementById('screen-app').style.display='none';
+  document.getElementById('screen-upload').style.display='flex';
+  document.getElementById('upload-status').textContent='';
+  document.getElementById('err').textContent='';
+});
+
+// ---------- File upload ----------
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+dropZone.addEventListener('click', ()=>fileInput.click());
+dropZone.addEventListener('dragover', e=>{e.preventDefault(); dropZone.style.borderColor='var(--accent)';});
+dropZone.addEventListener('dragleave', ()=>{dropZone.style.borderColor='var(--line)';});
+dropZone.addEventListener('drop', e=>{
+  e.preventDefault(); dropZone.style.borderColor='var(--line)';
+  if(e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e=>{
+  if(e.target.files.length) handleFile(e.target.files[0]);
+});
+
+// NOTE: Parsing used to run inside a Web Worker (via a Blob URL) to keep the huge declared
+// column range in some track-record files (formatting stretched to thousands of empty columns)
+// from blocking the main UI thread. That approach throws a SecurityError in this sandboxed
+// environment ("Failed to construct 'Worker': Script at 'blob-...' cannot be accessed from
+// origin ..."), so parsing now runs on the main thread instead. A short setTimeout lets the
+// "Reading..." status message paint before the (synchronous) parsing work begins.
+function parseWorkbookData(data){
+  // cellDates:false on purpose — SheetJS's own date auto-conversion (cellDates:true) has a
+  // known rounding bug that shifts dates by about a day depending on the browser's timezone.
+  // We read the raw Excel date serial number instead and convert it ourselves in toDate(),
+  // which is timezone-proof (see excelSerialToDate below).
+  const wb = XLSX.read(data, {type:'array', cellDates:false});
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const fullRange = XLSX.utils.decode_range(ws['!ref']);
+  const cappedRange = { s:{r:0,c:0}, e:{ r: fullRange.e.r, c: Math.min(fullRange.e.c, 400) } };
+  return XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null, range: cappedRange});
+}
+
+function handleFile(file){
+  document.getElementById('err').textContent='';
+  document.getElementById('upload-status').textContent = 'Reading ' + file.name + ' ... (large files can take a few seconds)';
+  const reader = new FileReader();
+  reader.onload = (e)=>{
+    setTimeout(()=>{
+      try{
+        const data = new Uint8Array(e.target.result);
+        const aoa = parseWorkbookData(data);
+        finishParsing(aoa);
+      }catch(err){
+        document.getElementById('err').textContent = 'Error: ' + err.message;
+        document.getElementById('upload-status').textContent='';
+      }
+    }, 30);
+  };
+  reader.onerror = (err)=>{
+    document.getElementById('err').textContent = 'Error reading file: ' + (reader.error ? reader.error.message : String(err));
+    document.getElementById('upload-status').textContent='';
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function finishParsing(aoa){
+  if(aoa.length < 3){ throw new Error('File does not have enough rows (need header on row 2, data from row 3).'); }
+  const headerRow = aoa[1]; // row index 1 = Excel row 2
+  const colIndex = {};
+  headerRow.forEach((h,i)=>{
+    if(h===null||h===undefined) return;
+    const clean = String(h).replace(/\n/g,'').trim();
+    colIndex[clean] = i;
+  });
+  const missing = HEADERS_NEEDED.filter(h=>!(h in colIndex));
+  if(missing.length){
+    throw new Error('Missing expected column(s) in row 2: ' + missing.join(', '));
+  }
+  const dataRows = aoa.slice(2); // Excel row 3 onward
+  const parsed = [];
+  dataRows.forEach(r=>{
+    const docId = r[colIndex['DocId']];
+    if(docId===null||docId===undefined||docId==='') return;
+    const docDateRaw = r[colIndex['DocDate']];
+    const lastDespRaw = r[colIndex['LastDespatch_Date']];
+    const docDate = toDate(docDateRaw);
+    const lastDesp = toDate(lastDespRaw);
+    parsed.push({
+      DocId: String(docId).trim(),
+      DocDate: docDate,
+      ClientCodeNo: r[colIndex['ClientCodeNo']]===null||r[colIndex['ClientCodeNo']]===undefined ? '' : String(r[colIndex['ClientCodeNo']]).trim(),
+      JobName: r[colIndex['JobName']]===null||r[colIndex['JobName']]===undefined ? '' : String(r[colIndex['JobName']]).trim(),
+      ClientName: r[colIndex['ClientName']]===null||r[colIndex['ClientName']]===undefined ? '' : String(r[colIndex['ClientName']]).trim(),
+      JobQty: Number(r[colIndex['JobQty']]) || 0,
+      LastDespatchDate: lastDesp
+    });
+  });
+  if(!parsed.length) throw new Error('No valid data rows found.');
+  canonicalizeClientNames(parsed);
+  ROWS = parsed;
+  buildFYList();
+  renderApp();
+  document.getElementById('screen-upload').style.display='none';
+  document.getElementById('screen-app').style.display='block';
+}
+
+// ---------- Merge near-duplicate customer names (typos in source data) ----------
+// e.g. "Glenmark Pharmaceuticals Ltd.-Andheri" vs "Glenmark Pharmacuticals Ltd.-Andheri"
+// should be treated as the SAME customer, not split into two.
+function levenshtein(a, b){
+  const m = a.length, n = b.length;
+  if(m===0) return n;
+  if(n===0) return m;
+  let prev = new Array(n+1);
+  let cur = new Array(n+1);
+  for(let j=0;j<=n;j++) prev[j]=j;
+  for(let i=1;i<=m;i++){
+    cur[0]=i;
+    for(let j=1;j<=n;j++){
+      const cost = a[i-1]===b[j-1] ? 0 : 1;
+      cur[j] = Math.min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost);
+    }
+    [prev, cur] = [cur, prev];
+  }
+  return prev[n];
+}
+function normNameKey(name){
+  return name.toLowerCase()
+    .replace(/[.,()&]/g,' ')   // punctuation -> space
+    .replace(/-/g,' ')        // dash variants ("A-B" vs "A - B") -> space
+    .replace(/\s+/g,' ')
+    .trim();
+}
+// Rewrites r.ClientName in-place on every row so near-duplicate spellings collapse
+// to a single canonical name (the most frequently occurring spelling in the file).
+function canonicalizeClientNames(rows){
+  const counts = {};
+  rows.forEach(r=>{
+    if(!r.ClientName) return;
+    counts[r.ClientName] = (counts[r.ClientName]||0)+1;
+  });
+  const uniqueNames = Object.keys(counts).sort((a,b)=> counts[b]-counts[a]); // most frequent first
+  const groups = []; // {rep, norm}
+  const mapping = {};
+  uniqueNames.forEach(name=>{
+    const norm = normNameKey(name);
+    let matched = null;
+    for(const g of groups){
+      const maxLen = Math.max(norm.length, g.norm.length);
+      if(maxLen===0) continue;
+      const dist = levenshtein(norm, g.norm);
+      const threshold = Math.max(2, Math.round(maxLen*0.08)); // tolerate small typos only
+      if(dist <= threshold){ matched = g; break; }
+    }
+    if(matched){ mapping[name] = matched.rep; }
+    else { groups.push({rep:name, norm:norm}); mapping[name] = name; }
+  });
+  rows.forEach(r=>{
+    if(r.ClientName && mapping[r.ClientName] !== r.ClientName) r.ClientName = mapping[r.ClientName];
+  });
+}
+
+// Converts a raw Excel date serial number (e.g. 45748 = 1-Apr-2025) into a JS Date using pure
+// integer day arithmetic. This is timezone-proof — unlike SheetJS's built-in cellDates
+// conversion, it always lands on the exact calendar date stored in the spreadsheet, no matter
+// what timezone the browser is running in.
+function excelSerialToDate(serial){
+  const utcDays = Math.floor(serial - 25569); // 25569 = days between 1899-12-30 (Excel epoch) and 1970-01-01
+  const utcMs = utcDays * 86400 * 1000;
+  const d = new Date(utcMs);
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+function toDate(v){
+  if(v===null||v===undefined||v==='') return null;
+  if(typeof v==='number' && isFinite(v)) return excelSerialToDate(v);
+  if(v instanceof Date) return isNaN(v) ? null : new Date(v.getFullYear(), v.getMonth(), v.getDate());
+  // odd formats: cell came through as text instead of a number
+  const d = new Date(v);
+  return isNaN(d) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+// ---------- Financial Year helpers ----------
+// FY = April(4) to March(3). FY label "2025-2026" = Apr 2025 - Mar 2026.
+function fyStartYearOf(date){
+  const y = date.getFullYear(), m = date.getMonth()+1; // 1-12
+  return m>=4 ? y : y-1;
+}
+function fyLabelFull(startYear){ return startYear + '-' + (startYear+1); }
+
+function buildFYList(){
+  const startYears = new Set();
+  ROWS.forEach(r=>{ if(r.DocDate) startYears.add(fyStartYearOf(r.DocDate)); });
+  const presentStartYear = fyStartYearOf(TODAY);
+  startYears.add(presentStartYear);
+  const sorted = Array.from(startYears).sort((a,b)=>a-b);
+  FY_LIST = sorted.map(sy=>{
+    const isPresent = sy===presentStartYear;
+    return {
+      startYear: sy,
+      label: isPresent ? (sy + '-present') : fyLabelFull(sy),
+      isPresent: isPresent,
+      rangeStart: new Date(sy,3,1),          // Apr 1
+      rangeEnd: isPresent ? TODAY : new Date(sy+1,2,31,23,59,59) // Mar 31 or today
+    };
+  });
+}
+function fyOfDate(date){
+  const sy = fyStartYearOf(date);
+  return FY_LIST.find(f=>f.startYear===sy) || null;
+}
+
+// ---------- Tabs ----------
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+  });
+});
+
+// ---------- Render app (populate controls) ----------
+function renderApp(){
+  const fySelect = document.getElementById('fy-select');
+  fySelect.innerHTML = FY_LIST.slice().reverse().map(f=>'<option value="'+f.startYear+'">'+f.label+'</option>').join('');
+  fySelect.addEventListener('change', renderTable1);
+  document.getElementById('topn-input').addEventListener('input', renderTable1);
+  document.getElementById('customer-search').addEventListener('input', renderTable1);
+  document.getElementById('customer-search-2').addEventListener('input', renderTable2);
+  document.getElementById('export-tab1-btn').addEventListener('click', ()=>{ exportTable1().catch(e=>alert('Export failed: '+e.message)); });
+  document.getElementById('export-tab2-btn').addEventListener('click', ()=>{ exportTable2().catch(e=>alert('Export failed: '+e.message)); });
+  renderTable1();
+  renderTable2();
+}
+
+// ============================================================
+// TABLE 1: Customer-wise Top Repeated Jobs
+// ============================================================
+function computeTable1(){
+  const selectedStartYear = Number(document.getElementById('fy-select').value);
+  const topN = Math.max(1, Number(document.getElementById('topn-input').value) || 10);
+  const searchTerm = document.getElementById('customer-search').value.trim().toLowerCase();
+
+  const presentFY = FY_LIST.find(f=>f.isPresent);
+  const priorToPresentFY = presentFY ? FY_LIST.filter(f=>f.startYear < presentFY.startYear).sort((a,b)=>b.startYear-a.startYear)[0] : null;
+
+  const byCustomer = {};
+  ROWS.forEach(r=>{
+    if(!r.DocDate || !r.ClientName) return;
+    if(!byCustomer[r.ClientName]) byCustomer[r.ClientName] = [];
+    byCustomer[r.ClientName].push(r);
+  });
+
+  let customerNames = Object.keys(byCustomer).sort();
+  if(searchTerm) customerNames = customerNames.filter(c=>c.toLowerCase().includes(searchTerm));
+
+  const result = []; // [{customer, rows:[{code,job,count,qtyByFY,newItemQty}]}]
+  customerNames.forEach(customer=>{
+    const custRows = byCustomer[customer];
+    const selFYRows = custRows.filter(r=>fyStartYearOf(r.DocDate)===selectedStartYear);
+    if(!selFYRows.length) return;
+
+    const keyStats = {};
+    selFYRows.forEach(r=>{
+      const key = r.ClientCodeNo + '||' + r.JobName;
+      if(!keyStats[key]) keyStats[key] = {count:0, code:r.ClientCodeNo, job:r.JobName};
+      keyStats[key].count++;
+    });
+    let ranked = Object.keys(keyStats).map(k=>keyStats[k]).sort((a,b)=>b.count-a.count).slice(0, topN);
+
+    const rowsOut = ranked.map(item=>{
+      const key = item.code + '||' + item.job;
+      const qtyByFY = {};
+      FY_LIST.forEach(f=>{ qtyByFY[f.startYear]=0; });
+      custRows.forEach(r=>{
+        if(!r.DocDate) return;
+        const rk = r.ClientCodeNo + '||' + r.JobName;
+        if(rk!==key) return;
+        const sy = fyStartYearOf(r.DocDate);
+        if(sy in qtyByFY) qtyByFY[sy]+= r.JobQty;
+      });
+      let newItemQty = null;
+      if(presentFY){
+        const presentQty = qtyByFY[presentFY.startYear] || 0;
+        const priorQty = priorToPresentFY ? (qtyByFY[priorToPresentFY.startYear] || 0) : 0;
+        if(presentQty>0 && priorQty===0) newItemQty = presentQty;
+      }
+      return {code:item.code, job:item.job, count:item.count, qtyByFY, newItemQty};
+    });
+
+    result.push({customer, rows: rowsOut});
+  });
+
+  return result;
+}
+
+function renderTable1(){
+  const data = computeTable1();
+  const container = document.getElementById('tab1-content');
+  if(!data.length){
+    container.innerHTML = '<div class="empty-msg">No data for selected financial year / search.</div>';
+    document.getElementById('tab1-stat').textContent='';
+    return;
+  }
+
+  let html = '';
+  data.forEach(({customer, rows: rowsOut})=>{
+    html += '<div class="customer-block">';
+    html += '<div class="customer-head" onclick="this.nextElementSibling.classList.toggle(\'collapsed\')">';
+    html += '<h3>'+escapeHtml(customer)+'</h3><span class="meta">'+rowsOut.length+' job(s) shown</span></div>';
+    html += '<div class="customer-body"><div class="table-scroll"><table><thead><tr>';
+    html += '<th>ClientCodeNo</th><th>Job Name</th><th>Total Job Count</th>';
+    FY_LIST.forEach(f=>{ html += '<th>JobQty '+f.label+'</th>'; });
+    html += '<th>New Item</th></tr></thead><tbody>';
+    rowsOut.forEach(row=>{
+      html += '<tr><td>'+escapeHtml(row.code)+'</td><td class="job-name">'+escapeHtml(row.job)+'</td><td class="num">'+row.count.toLocaleString()+'</td>';
+      FY_LIST.forEach(f=>{
+        const q = row.qtyByFY[f.startYear] || 0;
+        html += '<td class="num">'+(q ? q.toLocaleString() : '<span class="dash">-</span>')+'</td>';
+      });
+      html += '<td>'+(row.newItemQty!==null ? '<span class="new-tag">NEW &middot; '+row.newItemQty.toLocaleString()+'</span>' : '<span class="dash">-</span>')+'</td>';
+      html += '</tr>';
+    });
+    html += '</tbody></table></div></div></div>';
+  });
+
+  container.innerHTML = html;
+  document.getElementById('tab1-stat').textContent = data.length + ' customer(s) shown';
+}
+
+// ============================================================
+// TABLE 2: Late Despatch Report
+// ============================================================
+function monthDiff(d1, d2){
+  return (d2.getFullYear()-d1.getFullYear())*12 + (d2.getMonth()-d1.getMonth());
+}
+
+function computeTable2(){
+  const searchTerm = document.getElementById('customer-search-2').value.trim().toLowerCase();
+
+  const lateRows = ROWS.filter(r=>{
+    if(!r.DocDate || !r.LastDespatchDate) return false;
+    return monthDiff(r.DocDate, r.LastDespatchDate) > 1;
+  });
+
+  const byCustomer = {};
+  lateRows.forEach(r=>{
+    const cust = r.ClientName || '(Unknown)';
+    if(!byCustomer[cust]) byCustomer[cust] = [];
+    byCustomer[cust].push(r);
+  });
+
+  let customerNames = Object.keys(byCustomer).sort();
+  if(searchTerm) customerNames = customerNames.filter(c=>c.toLowerCase().includes(searchTerm));
+
+  const result = customerNames.map(customer=>({
+    customer,
+    rows: byCustomer[customer].slice().sort((a,b)=>a.DocDate-b.DocDate)
+  }));
+  return {result, totalLate: lateRows.length};
+}
+
+function renderTable2(){
+  const {result: data, totalLate} = computeTable2();
+  const container = document.getElementById('tab2-content');
+  if(!data.length){
+    const searchTerm = document.getElementById('customer-search-2').value.trim();
+    container.innerHTML = '<div class="empty-msg">No late-despatch jobs found'+(searchTerm?' for this search.':'.')+'</div>';
+    document.getElementById('tab2-stat').textContent = totalLate + ' late job(s) total';
+    return;
+  }
+
+  let html = '';
+  data.forEach(({customer, rows})=>{
+    html += '<div class="customer-block">';
+    html += '<div class="customer-head" onclick="this.nextElementSibling.classList.toggle(\'collapsed\')">';
+    html += '<h3>'+escapeHtml(customer)+'</h3><span class="meta">'+rows.length+' late job(s)</span></div>';
+    html += '<div class="customer-body"><div class="table-scroll"><table><thead><tr>';
+    html += '<th>DocId</th><th>DocDate</th><th>ClientCodeNo</th><th>ClientName</th><th>Job Name</th><th>JobQty</th><th>LastDespatch_Date</th><th>Gap</th></tr></thead><tbody>';
+    rows.forEach(r=>{
+      const gap = monthDiff(r.DocDate, r.LastDespatchDate);
+      html += '<tr><td>'+escapeHtml(r.DocId)+'</td><td>'+fmtDate(r.DocDate)+'</td><td>'+escapeHtml(r.ClientCodeNo)+'</td>';
+      html += '<td>'+escapeHtml(r.ClientName)+'</td><td class="job-name">'+escapeHtml(r.JobName)+'</td>';
+      html += '<td class="num">'+r.JobQty.toLocaleString()+'</td><td>'+fmtDate(r.LastDespatchDate)+'</td>';
+      html += '<td><span class="late-badge">'+gap+' mo</span></td></tr>';
+    });
+    html += '</tbody></table></div></div></div>';
+  });
+
+  container.innerHTML = html;
+  document.getElementById('tab2-stat').textContent = totalLate + ' late job(s) total across ' + data.length + ' customer(s)';
+}
+
+// ============================================================
+// EXPORT TO EXCEL — mirrors the dashboard's customer-grouped layout
+// (banner row per customer, own header row per group), sized in
+// Excel's native units (points for row height, character-widths for
+// column width) so the sheet is print-friendly.
+// ============================================================
+function colW(units){ return units; }   // Excel column width = character units, used as-is
+function rowH(pts){ return pts; }       // Excel row height = points, used as-is
+
+const WIDE_COL_W   = 35;  // JobName column
+const NORMAL_COL_W = 15;  // all other columns
+const HEADER_ROW_H = 45;  // column-title row
+const DATA_ROW_H   = 35;  // data row (comfortably fits wrapped job names, still print-friendly)
+const BANNER_ROW_H = 26;  // customer banner row
+const XL_FONT_NAME = 'Calibri';
+
+const XL_HEADER_FILL = 'FF0E7D72';   // teal-dk
+const XL_HEADER_FONT = 'FFEAFFFB';
+const XL_CUSTOMER_FILL = 'FFDCEFEC'; // light teal tint
+const XL_CUSTOMER_FONT = 'FF123B36';
+const XL_STRIPE_FILL = 'FFF4F9F8';
+const XL_NEW_FILL = 'FFF5B84F';
+const XL_LATE_FILL = 'FFEF6A5C';
+const XL_BORDER = { style:'thin', color:{argb:'FFD7E3EC'} };
+const THIN_BORDERS = { top:XL_BORDER, left:XL_BORDER, bottom:XL_BORDER, right:XL_BORDER };
+
+async function downloadWorkbook(wb, filename){
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], {type:'application/octet-stream'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function styleHeaderRow(row){
+  row.eachCell(cell=>{
+    cell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:XL_HEADER_FILL}};
+    cell.font = {name:XL_FONT_NAME, bold:true, color:{argb:XL_HEADER_FONT}, size:10.5};
+    cell.alignment = {vertical:'middle', horizontal:'center', wrapText:true};
+    cell.border = THIN_BORDERS;
+  });
+  row.height = rowH(HEADER_ROW_H);
+}
+function styleCustomerBanner(row){
+  row.eachCell(cell=>{
+    cell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:XL_CUSTOMER_FILL}};
+    cell.font = {name:XL_FONT_NAME, bold:true, color:{argb:XL_CUSTOMER_FONT}, size:12};
+    cell.alignment = {vertical:'middle', horizontal:'left', indent:1};
+    cell.border = THIN_BORDERS;
+  });
+  row.height = rowH(BANNER_ROW_H);
+}
+function styleDataRow(row, striped){
+  row.eachCell(cell=>{
+    cell.border = THIN_BORDERS;
+    cell.alignment = {vertical:'middle', wrapText:true};
+    cell.font = {name:XL_FONT_NAME, size:10.5, color:{argb:'FF1C2B3A'}};
+    if(striped) cell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:XL_STRIPE_FILL}};
+  });
+  row.height = rowH(DATA_ROW_H);
+}
+
+// Builds a customer-grouped sheet: [banner row][header row][data rows...][blank] per customer —
+// same structure the dashboard shows on screen, instead of one flat table with a repeated
+// ClientName column.
+function buildGroupedSheet(ws, headers, wideHeaderNames, groupedData, rowValuesFn, highlightFn){
+  ws.columns = headers.map(h=> ({ width: colW(wideHeaderNames.includes(h) ? WIDE_COL_W : NORMAL_COL_W) }));
+
+  let r = 1;
+  groupedData.forEach(({customer, rows})=>{
+    const bannerRow = ws.getRow(r);
+    ws.mergeCells(r, 1, r, headers.length);
+    bannerRow.getCell(1).value = customer + '   (' + rows.length + ' job' + (rows.length===1?'':'s') + ')';
+    styleCustomerBanner(bannerRow);
+    r++;
+
+    const headRow = ws.getRow(r);
+    headers.forEach((h,i)=>{ headRow.getCell(i+1).value = h; });
+    styleHeaderRow(headRow);
+    r++;
+
+    rows.forEach((item, idx)=>{
+      const xr = ws.getRow(r);
+      const vals = rowValuesFn(item);
+      vals.forEach((v,i)=>{ xr.getCell(i+1).value = v; });
+      styleDataRow(xr, idx%2===1);
+      if(highlightFn) highlightFn(xr, item, headers);
+      r++;
+    });
+
+    r++; // spacer row between customer groups
+  });
+
+  ws.pageSetup = { orientation:'landscape', fitToWidth:1, fitToHeight:0, margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2} };
+}
+
+async function exportTable1(){
+  const data = computeTable1();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Top Repeated Jobs');
+
+  const headers = ['ClientCodeNo','JobName','Total Job Count'];
+  FY_LIST.forEach(f=>headers.push('JobQty '+f.label));
+  headers.push('New Item');
+
+  buildGroupedSheet(ws, headers, ['JobName'], data,
+    (item)=>{
+      const vals = [item.code, item.job, item.count];
+      FY_LIST.forEach(f=> vals.push(item.qtyByFY[f.startYear] || 0));
+      vals.push(item.newItemQty!==null ? item.newItemQty : '');
+      return vals;
+    },
+    (xr, item, hdrs)=>{
+      if(item.newItemQty!==null){
+        const cell = xr.getCell(hdrs.length);
+        cell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:XL_NEW_FILL}};
+        cell.font = {name:XL_FONT_NAME, size:10.5, bold:true, color:{argb:'FF241C05'}};
+      }
+    }
+  );
+
+  await downloadWorkbook(wb, (COMPANY||'company')+'_top_repeated_jobs.xlsx');
+}
+
+async function exportTable2(){
+  const {result: data} = computeTable2();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Late Despatch');
+
+  const headers = ['DocId','DocDate','ClientCodeNo','JobName','JobQty','LastDespatch_Date','Gap (months)'];
+
+  buildGroupedSheet(ws, headers, ['JobName'], data,
+    (r)=>{
+      const gap = monthDiff(r.DocDate, r.LastDespatchDate);
+      return [r.DocId, fmtDate(r.DocDate), r.ClientCodeNo, r.JobName, r.JobQty, fmtDate(r.LastDespatchDate), gap];
+    },
+    (xr, r, hdrs)=>{
+      const gapCell = xr.getCell(hdrs.length);
+      gapCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:XL_LATE_FILL}};
+      gapCell.font = {name:XL_FONT_NAME, size:10.5, bold:true, color:{argb:'FFFFFFFF'}};
+    }
+  );
+
+  await downloadWorkbook(wb, (COMPANY||'company')+'_late_despatch.xlsx');
+}
+
+function fmtDate(d){
+  if(!d) return '-';
+  const dd = String(d.getDate()).padStart(2,'0');
+  const mm = String(d.getMonth()+1).padStart(2,'0');
+  return dd+'-'+mm+'-'+d.getFullYear();
+}
+function escapeHtml(s){
+  return String(s===null||s===undefined?'':s).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+// ---------- PWA: register service worker (offline app-shell caching) ----------
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('sw.js').catch(err=>{
+      console.warn('Service worker registration failed:', err);
+    });
+  });
+}
+</script>
+</body>
+</html>
