@@ -137,6 +137,7 @@
     <div class="tabs">
       <button class="tab-btn active" data-tab="tab1">Top Repeated Jobs</button>
       <button class="tab-btn" data-tab="tab2">Late Despatch</button>
+      <button class="tab-btn" data-tab="tab3">New Items</button>
     </div>
 
     <!-- TAB 1 -->
@@ -175,6 +176,21 @@
         </div>
       </div>
       <div id="tab2-content"></div>
+    </div>
+
+    <!-- TAB 3: New Items (present FY only, not in the FY right before it — no top-N cap) -->
+    <div class="tab-panel" id="tab3">
+      <div class="controls">
+        <div class="controls-row">
+          <div class="ctl">
+            <label>Search customer</label>
+            <input type="text" id="customer-search-3" placeholder="type customer name...">
+          </div>
+          <div class="stat" id="tab3-stat"></div>
+          <button class="export-btn" id="export-tab3-btn">⬇ Export to Excel</button>
+        </div>
+      </div>
+      <div id="tab3-content"></div>
     </div>
 
     <div class="footer-actions">
@@ -434,10 +450,13 @@ function renderApp(){
   document.getElementById('topn-input').addEventListener('input', renderTable1);
   document.getElementById('customer-search').addEventListener('input', renderTable1);
   document.getElementById('customer-search-2').addEventListener('input', renderTable2);
+  document.getElementById('customer-search-3').addEventListener('input', renderTable3);
   document.getElementById('export-tab1-btn').addEventListener('click', ()=>{ exportTable1().catch(e=>alert('Export failed: '+e.message)); });
   document.getElementById('export-tab2-btn').addEventListener('click', ()=>{ exportTable2().catch(e=>alert('Export failed: '+e.message)); });
+  document.getElementById('export-tab3-btn').addEventListener('click', ()=>{ exportTable3().catch(e=>alert('Export failed: '+e.message)); });
   renderTable1();
   renderTable2();
+  renderTable3();
 }
 
 // ============================================================
@@ -470,10 +489,13 @@ function computeTable1(){
     const keyStats = {};
     selFYRows.forEach(r=>{
       const key = r.ClientCodeNo + '||' + r.JobName;
-      if(!keyStats[key]) keyStats[key] = {count:0, code:r.ClientCodeNo, job:r.JobName};
+      if(!keyStats[key]) keyStats[key] = {count:0, qty:0, code:r.ClientCodeNo, job:r.JobName};
       keyStats[key].count++;
+      keyStats[key].qty += r.JobQty;
     });
-    let ranked = Object.keys(keyStats).map(k=>keyStats[k]).sort((a,b)=>b.count-a.count).slice(0, topN);
+    // Ranked by total JobQty in the selected FY (not by occurrence count) — a job ordered
+    // fewer times but in bulk quantity should surface above one ordered often in small lots.
+    let ranked = Object.keys(keyStats).map(k=>keyStats[k]).sort((a,b)=>b.qty-a.qty).slice(0, topN);
 
     const rowsOut = ranked.map(item=>{
       const key = item.code + '||' + item.job;
@@ -596,6 +618,92 @@ function renderTable2(){
 
   container.innerHTML = html;
   document.getElementById('tab2-stat').textContent = totalLate + ' late job(s) total across ' + data.length + ' customer(s)';
+}
+
+// ============================================================
+// TABLE 3: New Items — job present in the current FY (2026-present) but
+// NOT present at all in the FY right before it (2025-2026). Unlike Table 1
+// this has no top-N cap: every qualifying job is listed, sorted by qty.
+// ============================================================
+function computeTable3(){
+  const searchTerm = document.getElementById('customer-search-3').value.trim().toLowerCase();
+
+  const presentFY = FY_LIST.find(f=>f.isPresent);
+  const priorToPresentFY = presentFY ? FY_LIST.filter(f=>f.startYear < presentFY.startYear).sort((a,b)=>b.startYear-a.startYear)[0] : null;
+
+  const byCustomer = {};
+  ROWS.forEach(r=>{
+    if(!r.DocDate || !r.ClientName) return;
+    if(!byCustomer[r.ClientName]) byCustomer[r.ClientName] = [];
+    byCustomer[r.ClientName].push(r);
+  });
+
+  let customerNames = Object.keys(byCustomer).sort();
+  if(searchTerm) customerNames = customerNames.filter(c=>c.toLowerCase().includes(searchTerm));
+
+  const result = [];
+  let totalNew = 0;
+
+  if(presentFY){
+    customerNames.forEach(customer=>{
+      const custRows = byCustomer[customer];
+      const keyStats = {};
+      custRows.forEach(r=>{
+        const key = r.ClientCodeNo + '||' + r.JobName;
+        if(!keyStats[key]) keyStats[key] = {code:r.ClientCodeNo, job:r.JobName, count:0, presentQty:0, priorQty:0};
+        if(!r.DocDate) return;
+        const sy = fyStartYearOf(r.DocDate);
+        if(sy===presentFY.startYear){ keyStats[key].count++; keyStats[key].presentQty += r.JobQty; }
+        else if(priorToPresentFY && sy===priorToPresentFY.startYear){ keyStats[key].priorQty += r.JobQty; }
+      });
+
+      const newItems = Object.keys(keyStats).map(k=>keyStats[k])
+        .filter(item=> item.presentQty>0 && item.priorQty===0)
+        .sort((a,b)=> b.presentQty - a.presentQty); // highest qty first
+
+      if(!newItems.length) return;
+      totalNew += newItems.length;
+      result.push({customer, rows:newItems});
+    });
+  }
+
+  return {result, totalNew, presentFY, priorToPresentFY};
+}
+
+function renderTable3(){
+  const {result: data, totalNew, presentFY, priorToPresentFY} = computeTable3();
+  const container = document.getElementById('tab3-content');
+
+  if(!presentFY){
+    container.innerHTML = '<div class="empty-msg">No current financial year data found.</div>';
+    document.getElementById('tab3-stat').textContent='';
+    return;
+  }
+  if(!data.length){
+    const searchTerm = document.getElementById('customer-search-3').value.trim();
+    container.innerHTML = '<div class="empty-msg">No new items found'+(searchTerm?' for this search.':' for '+presentFY.label+'.')+'</div>';
+    document.getElementById('tab3-stat').textContent = '0 new item(s)';
+    return;
+  }
+
+  const priorLabel = priorToPresentFY ? priorToPresentFY.label : '(no prior FY)';
+  let html = '';
+  data.forEach(({customer, rows})=>{
+    html += '<div class="customer-block">';
+    html += '<div class="customer-head" onclick="this.nextElementSibling.classList.toggle(\'collapsed\')">';
+    html += '<h3>'+escapeHtml(customer)+'</h3><span class="meta">'+rows.length+' new item(s)</span></div>';
+    html += '<div class="customer-body"><div class="table-scroll"><table><thead><tr>';
+    html += '<th>ClientCodeNo</th><th>Job Name</th><th>JobQty '+presentFY.label+'</th><th>Occurrences</th></tr></thead><tbody>';
+    rows.forEach(item=>{
+      html += '<tr><td>'+escapeHtml(item.code)+'</td><td class="job-name">'+escapeHtml(item.job)+'</td>';
+      html += '<td class="num"><span class="new-tag">NEW &middot; '+item.presentQty.toLocaleString()+'</span></td>';
+      html += '<td class="num">'+item.count.toLocaleString()+'</td></tr>';
+    });
+    html += '</tbody></table></div></div></div>';
+  });
+
+  container.innerHTML = html;
+  document.getElementById('tab3-stat').textContent = totalNew + ' new item(s) total across ' + data.length + ' customer(s) — ' + presentFY.label + ' vs ' + priorLabel;
 }
 
 // ============================================================
@@ -744,6 +852,25 @@ async function exportTable2(){
   );
 
   await downloadWorkbook(wb, (COMPANY||'company')+'_late_despatch.xlsx');
+}
+
+async function exportTable3(){
+  const {result: data, presentFY} = computeTable3();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('New Items');
+
+  const headers = ['ClientCodeNo','JobName','JobQty '+(presentFY?presentFY.label:'Present FY'),'Occurrences'];
+
+  buildGroupedSheet(ws, headers, ['JobName'], data,
+    (item)=> [item.code, item.job, item.presentQty, item.count],
+    (xr, item, hdrs)=>{
+      const qtyCell = xr.getCell(3);
+      qtyCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:XL_NEW_FILL}};
+      qtyCell.font = {name:XL_FONT_NAME, size:10.5, bold:true, color:{argb:'FF241C05'}};
+    }
+  );
+
+  await downloadWorkbook(wb, (COMPANY||'company')+'_new_items.xlsx');
 }
 
 function fmtDate(d){
