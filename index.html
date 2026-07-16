@@ -168,6 +168,10 @@
       <div class="controls">
         <div class="controls-row">
           <div class="ctl">
+            <label>OTIF (days)</label>
+            <input type="number" id="otif-days-input" value="25" min="0" max="365">
+          </div>
+          <div class="ctl">
             <label>Search customer</label>
             <input type="text" id="customer-search-2" placeholder="type customer name...">
           </div>
@@ -450,6 +454,7 @@ function renderApp(){
   document.getElementById('topn-input').addEventListener('input', renderTable1);
   document.getElementById('customer-search').addEventListener('input', renderTable1);
   document.getElementById('customer-search-2').addEventListener('input', renderTable2);
+  document.getElementById('otif-days-input').addEventListener('input', renderTable2);
   document.getElementById('customer-search-3').addEventListener('input', renderTable3);
   document.getElementById('export-tab1-btn').addEventListener('click', ()=>{ exportTable1().catch(e=>alert('Export failed: '+e.message)); });
   document.getElementById('export-tab2-btn').addEventListener('click', ()=>{ exportTable2().catch(e=>alert('Export failed: '+e.message)); });
@@ -563,13 +568,24 @@ function renderTable1(){
 function monthDiff(d1, d2){
   return (d2.getFullYear()-d1.getFullYear())*12 + (d2.getMonth()-d1.getMonth());
 }
+function daysDiff(d1, d2){
+  return Math.round((d2 - d1) / 86400000);
+}
+function addDays(d, n){
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()+n);
+}
 
 function computeTable2(){
   const searchTerm = document.getElementById('customer-search-2').value.trim().toLowerCase();
+  const otifDays = Math.max(0, Number(document.getElementById('otif-days-input').value) || 0);
 
+  // OTIF (On Time In Full): a job is "on time" if DocDate -> LastDespatch_Date fits within
+  // the OTIF window (DocDate + otifDays = the OTIF Date, i.e. the expected despatch date).
+  // Only jobs that took LONGER than the OTIF window are "late"; the Gap column then shows
+  // how many days OVER the OTIF window it took, not the total days.
   const lateRows = ROWS.filter(r=>{
     if(!r.DocDate || !r.LastDespatchDate) return false;
-    return monthDiff(r.DocDate, r.LastDespatchDate) > 1;
+    return daysDiff(r.DocDate, r.LastDespatchDate) > otifDays;
   });
 
   const byCustomer = {};
@@ -586,11 +602,11 @@ function computeTable2(){
     customer,
     rows: byCustomer[customer].slice().sort((a,b)=>a.DocDate-b.DocDate)
   }));
-  return {result, totalLate: lateRows.length};
+  return {result, totalLate: lateRows.length, otifDays};
 }
 
 function renderTable2(){
-  const {result: data, totalLate} = computeTable2();
+  const {result: data, totalLate, otifDays} = computeTable2();
   const container = document.getElementById('tab2-content');
   if(!data.length){
     const searchTerm = document.getElementById('customer-search-2').value.trim();
@@ -605,13 +621,14 @@ function renderTable2(){
     html += '<div class="customer-head" onclick="this.nextElementSibling.classList.toggle(\'collapsed\')">';
     html += '<h3>'+escapeHtml(customer)+'</h3><span class="meta">'+rows.length+' late job(s)</span></div>';
     html += '<div class="customer-body"><div class="table-scroll"><table><thead><tr>';
-    html += '<th>DocId</th><th>DocDate</th><th>ClientCodeNo</th><th>ClientName</th><th>Job Name</th><th>JobQty</th><th>LastDespatch_Date</th><th>Gap</th></tr></thead><tbody>';
+    html += '<th>DocId</th><th>DocDate</th><th>ClientCodeNo</th><th>ClientName</th><th>Job Name</th><th>JobQty</th><th>OTIF Date</th><th>LastDespatch_Date</th><th>Gap (days beyond OTIF)</th></tr></thead><tbody>';
     rows.forEach(r=>{
-      const gap = monthDiff(r.DocDate, r.LastDespatchDate);
+      const otifDate = addDays(r.DocDate, otifDays);
+      const gapDays = daysDiff(r.DocDate, r.LastDespatchDate) - otifDays;
       html += '<tr><td>'+escapeHtml(r.DocId)+'</td><td>'+fmtDate(r.DocDate)+'</td><td>'+escapeHtml(r.ClientCodeNo)+'</td>';
       html += '<td>'+escapeHtml(r.ClientName)+'</td><td class="job-name">'+escapeHtml(r.JobName)+'</td>';
-      html += '<td class="num">'+r.JobQty.toLocaleString()+'</td><td>'+fmtDate(r.LastDespatchDate)+'</td>';
-      html += '<td><span class="late-badge">'+gap+' mo</span></td></tr>';
+      html += '<td class="num">'+r.JobQty.toLocaleString()+'</td><td>'+fmtDate(otifDate)+'</td><td>'+fmtDate(r.LastDespatchDate)+'</td>';
+      html += '<td><span class="late-badge">'+gapDays+' day'+(gapDays===1?'':'s')+'</span></td></tr>';
     });
     html += '</tbody></table></div></div></div>';
   });
@@ -833,16 +850,17 @@ async function exportTable1(){
 }
 
 async function exportTable2(){
-  const {result: data} = computeTable2();
+  const {result: data, otifDays} = computeTable2();
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Late Despatch');
 
-  const headers = ['DocId','DocDate','ClientCodeNo','JobName','JobQty','LastDespatch_Date','Gap (months)'];
+  const headers = ['DocId','DocDate','ClientCodeNo','JobName','JobQty','OTIF Date','LastDespatch_Date','Gap (days beyond OTIF)'];
 
   buildGroupedSheet(ws, headers, ['JobName'], data,
     (r)=>{
-      const gap = monthDiff(r.DocDate, r.LastDespatchDate);
-      return [r.DocId, fmtDate(r.DocDate), r.ClientCodeNo, r.JobName, r.JobQty, fmtDate(r.LastDespatchDate), gap];
+      const otifDate = addDays(r.DocDate, otifDays);
+      const gapDays = daysDiff(r.DocDate, r.LastDespatchDate) - otifDays;
+      return [r.DocId, fmtDate(r.DocDate), r.ClientCodeNo, r.JobName, r.JobQty, fmtDate(otifDate), fmtDate(r.LastDespatchDate), gapDays];
     },
     (xr, r, hdrs)=>{
       const gapCell = xr.getCell(hdrs.length);
